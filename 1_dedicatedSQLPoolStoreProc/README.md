@@ -23,6 +23,8 @@
 
 ## Create a Dedicated SQL Pool
 
+> Dedicated pools incur provisioned compute charges while running, and storage charges continue when compute is paused. Use a disposable environment, check [pricing](https://azure.microsoft.com/pricing/details/synapse-analytics/), and pause or delete resources after the demo as appropriate.
+
 1. **Launch Synapse Studio**: From the Synapse workspace overview, click on the `Open Synapse Studio` button.
 
      <img width="550" alt="image" src="https://github.com/user-attachments/assets/302b1fd8-49a6-427e-93dc-8e952f1667e6" />
@@ -109,7 +111,7 @@
 
 ## Create Views with Modified Tables/Column Names
 
-1. **Create a Stored Procedure to Remove Spaces from Column Names**: Use the following script to create a stored procedure that removes spaces from column names and creates views. Open the complete [`store-procedure-clean-up.sql`](https://github.com/Cloud2BR-MSFTLearningHub/azSynapse-Dynamic-RemoveBlanks/blob/main/1_dedicatedSQLPoolStoreProc/src/store-procedure-clean-up.sql) file in GitHub.
+1. **Create a Stored Procedure to Remove Spaces from Column Names**: This demo creates views for only the three `dbo` sample tables; source values and column names are unchanged. Run only in an isolated demo database, and validate normalized names, existing view names, permissions, and behavior before adapting it. The procedure stops on errors and may leave previously created views in place. Open [`store-procedure-clean-up.sql`](https://github.com/Cloud2BR-MSFTLearningHub/azSynapse-Dynamic-RemoveBlanks/blob/main/1_dedicatedSQLPoolStoreProc/src/store-procedure-clean-up.sql).
 
     ```sql
      CREATE PROCEDURE RemoveSpacesFromColumnNames
@@ -125,6 +127,7 @@
          SELECT TABLE_NAME
          FROM INFORMATION_SCHEMA.TABLES
          WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA = 'dbo'
+           AND TABLE_NAME IN ('Employee Records', 'Sales Data', 'Inventory Details')
      
          -- Loop through each table
          WHILE EXISTS (SELECT 1 FROM #TableNames)
@@ -134,7 +137,7 @@
              -- Print the table name for debugging
              PRINT 'Processing table: ' + @tableName
      
-             SET @sql = 'CREATE VIEW dbo.vw' + REPLACE(@tableName, ' ', '') + ' AS SELECT '
+             SET @sql = 'CREATE VIEW dbo.' + QUOTENAME('vw' + REPLACE(@tableName, ' ', '')) + ' AS SELECT '
      
              -- Drop the temporary table if it exists
              IF OBJECT_ID('tempdb..#ColumnNames') IS NOT NULL
@@ -145,7 +148,7 @@
              INSERT INTO #ColumnNames
              SELECT COLUMN_NAME
              FROM INFORMATION_SCHEMA.COLUMNS
-             WHERE TABLE_NAME = @tableName
+             WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = @tableName
      
              -- Loop through each column
              WHILE EXISTS (SELECT 1 FROM #ColumnNames)
@@ -158,11 +161,11 @@
                  -- Remove all spaces from column names
                  IF (SELECT COUNT(*) FROM #ColumnNames) = 1
                  BEGIN
-                     SET @sql = @sql + 'REPLACE([' + @columnName + '], '' '', '''') AS [' + REPLACE(@columnName, ' ', '') + '] '
+                     SET @sql = @sql + QUOTENAME(@columnName) + ' AS ' + QUOTENAME(REPLACE(@columnName, ' ', '')) + ' '
                  END
                  ELSE
                  BEGIN
-                     SET @sql = @sql + 'REPLACE([' + @columnName + '], '' '', '''') AS [' + REPLACE(@columnName, ' ', '') + '], '
+                     SET @sql = @sql + QUOTENAME(@columnName) + ' AS ' + QUOTENAME(REPLACE(@columnName, ' ', '')) + ', '
                  END
      
                  DELETE FROM #ColumnNames WHERE COLUMN_NAME = @columnName
@@ -174,27 +177,25 @@
                  SET @sql = LEFT(@sql, LEN(@sql) - 2)
              END
      
-             SET @sql = @sql + ' FROM [' + @tableName + '];'
+             SET @sql = @sql + ' FROM dbo.' + QUOTENAME(@tableName) + ';'
      
              -- Print the dynamic SQL for debugging
              PRINT 'Generated SQL: ' + @sql
      
              -- Execute the dynamic SQL
-             BEGIN TRY
-                 EXEC sp_executesql @sql
-             END TRY
-             BEGIN CATCH
-                 PRINT 'Error: ' + ERROR_MESSAGE()
-             END CATCH
+             EXEC sp_executesql @sql
      
              DELETE FROM #TableNames WHERE TABLE_NAME = @tableName
          END
      
          -- Clean up temporary tables
          DROP TABLE #TableNames
-         DROP TABLE #ColumnNames
+         IF OBJECT_ID('tempdb..#ColumnNames') IS NOT NULL
+             DROP TABLE #ColumnNames
      END
     ```
+
+     The screenshots below show an older version of the procedure; use the script above or the linked source.
 
      <img width="550" alt="image" src="https://github.com/user-attachments/assets/13b3b5f2-3142-448f-b03a-3eeae00a1509" />
 

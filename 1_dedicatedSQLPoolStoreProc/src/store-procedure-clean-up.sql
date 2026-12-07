@@ -11,6 +11,7 @@ BEGIN
     SELECT TABLE_NAME
     FROM INFORMATION_SCHEMA.TABLES
     WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA = 'dbo'
+      AND TABLE_NAME IN ('Employee Records', 'Sales Data', 'Inventory Details')
 
     -- Loop through each table
     WHILE EXISTS (SELECT 1 FROM #TableNames)
@@ -20,18 +21,18 @@ BEGIN
         -- Print the table name for debugging
         PRINT 'Processing table: ' + @tableName
 
-        SET @sql = 'CREATE VIEW dbo.vw' + REPLACE(@tableName, ' ', '') + ' AS SELECT '
+        SET @sql = 'CREATE VIEW dbo.' + QUOTENAME('vw' + REPLACE(@tableName, ' ', '')) + ' AS SELECT '
 
         -- Drop the temporary table if it exists
-        IF OBJECT_ID('tempdb..#ColumnNames') IS NOT NULL
-            DROP TABLE #ColumnNames
+                IF OBJECT_ID('tempdb..#ColumnNames') IS NOT NULL
+                DROP TABLE #ColumnNames
 
         -- Temporary table to store column names
         CREATE TABLE #ColumnNames (COLUMN_NAME NVARCHAR(255))
         INSERT INTO #ColumnNames
         SELECT COLUMN_NAME
         FROM INFORMATION_SCHEMA.COLUMNS
-        WHERE TABLE_NAME = @tableName
+        WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = @tableName
 
         -- Loop through each column
         WHILE EXISTS (SELECT 1 FROM #ColumnNames)
@@ -44,11 +45,11 @@ BEGIN
             -- Remove all spaces from column names
             IF (SELECT COUNT(*) FROM #ColumnNames) = 1
             BEGIN
-                SET @sql = @sql + 'REPLACE([' + @columnName + '], '' '', '''') AS [' + REPLACE(@columnName, ' ', '') + '] '
+                SET @sql = @sql + QUOTENAME(@columnName) + ' AS ' + QUOTENAME(REPLACE(@columnName, ' ', '')) + ' '
             END
             ELSE
             BEGIN
-                SET @sql = @sql + 'REPLACE([' + @columnName + '], '' '', '''') AS [' + REPLACE(@columnName, ' ', '') + '], '
+                SET @sql = @sql + QUOTENAME(@columnName) + ' AS ' + QUOTENAME(REPLACE(@columnName, ' ', '')) + ', '
             END
 
             DELETE FROM #ColumnNames WHERE COLUMN_NAME = @columnName
@@ -60,23 +61,19 @@ BEGIN
             SET @sql = LEFT(@sql, LEN(@sql) - 2)
         END
 
-        SET @sql = @sql + ' FROM [' + @tableName + '];'
+        SET @sql = @sql + ' FROM dbo.' + QUOTENAME(@tableName) + ';'
 
         -- Print the dynamic SQL for debugging
         PRINT 'Generated SQL: ' + @sql
 
         -- Execute the dynamic SQL
-        BEGIN TRY
-            EXEC sp_executesql @sql
-        END TRY
-        BEGIN CATCH
-            PRINT 'Error: ' + ERROR_MESSAGE()
-        END CATCH
+        EXEC sp_executesql @sql
 
         DELETE FROM #TableNames WHERE TABLE_NAME = @tableName
     END
 
     -- Clean up temporary tables
     DROP TABLE #TableNames
-    DROP TABLE #ColumnNames
+    IF OBJECT_ID('tempdb..#ColumnNames') IS NOT NULL
+        DROP TABLE #ColumnNames
 END

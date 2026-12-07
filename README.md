@@ -4,7 +4,7 @@
 > These demos are intended as practical examples. For official guidance and support, refer to [Microsoft documentation](https://learn.microsoft.com/azure/synapse-analytics/) or [Microsoft Support](https://support.microsoft.com/contactus?ContactUsExperienceEntryPointAssetId=S.HP.SMC-HOME).
 
 > **Note:**
-> The examples inspect table and column names, remove spaces, and create normalized views.
+> The examples create views with normalized names; they do not rename the source columns. Both examples are limited to their sample tables and need validation before adaptation.
 
 <details markdown="1">
 <summary><b>List of References </b> (Click to expand)</summary>
@@ -44,7 +44,7 @@ SQL pools in Azure Synapse Analytics come in two main types:
 
 ### Synapse Views
 
-Synapse views are virtual tables created by querying one or more tables. They do not store data themselves, but they simplify complex queries and make them reusable. Views can be created over both dedicated and serverless SQL pools.
+Standard Synapse views are virtual tables created by querying one or more sources. They do not store data themselves, but they simplify complex queries and make them reusable. Views can be created over both dedicated and serverless SQL pools. Dedicated SQL pools also support materialized views, which store results; see [Microsoft's guidance](https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/develop-materialized-view-performance-tuning).
 
 ## Dynamically remove spaces from names
 

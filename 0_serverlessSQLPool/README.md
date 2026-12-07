@@ -21,8 +21,10 @@
 
 | **Table Type**      | **Description**                                                                                                                                                                                                 | **Use Cases**                                                                                                      |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------|
-| **External Tables** | - Reference data stored in external sources like Azure Data Lake Storage, Azure Blob Storage, Azure Cosmos DB, etc. <br> - Data is not physically stored in the SQL pool. <br> - Useful for querying large datasets without loading them into the SQL pool. | - Querying large datasets stored externally. <br> - Performing data analysis on data stored in various formats.    |
-| **Temporary Tables**| - Created and used within the scope of a session. <br> - Data is stored temporarily and is dropped when the session ends. <br> - Useful for intermediate data processing and transformations.                      | - Storing intermediate results during complex queries. <br> - Performing temporary data transformations and aggregations. |
+| **External Tables** | Reference supported files in Azure Storage; data is not stored in the SQL pool. | Querying supported external file formats without loading them into a dedicated pool. |
+| **Temporary Tables**| Session-scoped tables with serverless-specific limitations. | Working with literals, system views, and other temporary tables. External data cannot be joined to or inserted into a temporary table. |
+
+See [external table support](https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/develop-tables-external-tables) and [serverless SQL feature limitations](https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/overview-features).
 
 ## Demo
 
@@ -53,7 +55,7 @@
    - In the left-hand menu, select `Containers`.
    - Click on `+ Container` to create a new container.
    - Enter a name for the container, such as `sample-tables-container`.
-   - Set the `Public access level` to your preference (e.g., Private).
+   - Keep the container private and authorize the appropriate identity to read the sample files.
    - Click `Create`.
 
     <img width="550" alt="Create a storage container in the Azure portal" src="https://github.com/user-attachments/assets/3060045f-a515-4a27-a4c6-80bd2ba3d9ab" />
@@ -83,7 +85,7 @@
 
 ### Create an External Data Source and File Format
 
-1. Integrate this task with the previous step by establishing the external data source within the user database.
+1. Establish the external data source within the user database. The example without a credential assumes a Microsoft Entra user with appropriate storage permissions and pass-through access; SQL authentication and other scenarios require a supported credential. Check [storage access control](https://learn.microsoft.com/en-us/azure/synapse-analytics/sql/develop-storage-files-storage-access-control), networking, and least-privilege permissions.
 
      ```sql
      USE {User Database Name};
@@ -117,7 +119,7 @@
 1. Create an external table that references the sample data.
 
      ```sql
-     CREATE EXTERNAL TABLE [Table Name] (
+     CREATE EXTERNAL TABLE [dbo].[Employee Data Test Brown] (
          [Employee ID] INT,
          [Employee Name] NVARCHAR(50),
          [Hire Date] DATE
@@ -128,7 +130,7 @@
          FILE_FORMAT = {File Format Name}
      );
      
-     CREATE EXTERNAL TABLE [Table Name] (
+     CREATE EXTERNAL TABLE [dbo].[Product Data Test Brown] (
          [Product ID] INT,
          [Product Name] NVARCHAR(50),
          [Release Date] DATE
@@ -145,8 +147,8 @@
 2. Confirm the existence of the tables
 
      ```sql
-     SELECT * FROM sys.tables 
-     WHERE name IN ('Product Data', 'Employee Data');
+     SELECT * FROM sys.external_tables
+     WHERE name IN ('Product Data Test Brown', 'Employee Data Test Brown');
      ```
 
      <img width="240" alt="image" src="https://github.com/user-attachments/assets/9eb9e379-30a7-42b8-966d-8f8c96b31395" />
@@ -159,10 +161,10 @@
 
 ### Create Views with Modified Tables/Column Names
 
-> This script is designed to dynamically create views for each table in a database, renaming columns to remove spaces. It starts by creating a temporary table to store the SQL statements and assigns a unique row number to each statement. The script then loops through these statements, executing each one in turn. Finally, it cleans up by dropping the temporary table.
+> This is a demonstration, not production-ready automation. It targets only the two `dbo` sample tables and can fail on duplicate normalized names or existing views. Run only in an isolated disposable demo database after inspecting and adapting the generated SQL. It creates views, not renamed source columns.
 >
 > 1. **Temporary Table Creation**: A temporary table `#CreateViewStatements` is created to store the dynamic SQL statements and their corresponding row numbers. <br/>
-> 2. **Inserting SQL Statements**: The script generates SQL statements to create views for each table in the database. It uses the `INFORMATION_SCHEMA.COLUMNS` to get the table and column names, renaming columns to remove spaces. These statements, along with a row number, are inserted into the temporary table. <br/>
+> 2. **Inserting SQL Statements**: The script generates SQL statements to create views for the two sample tables. It uses `INFORMATION_SCHEMA.COLUMNS` to get their column names and aliases them without spaces. These statements, along with a row number, are inserted into the temporary table. <br/>
 > 3. **Variable Declaration**: Variables are declared to hold the current SQL statement, the current row number, and the maximum row number. <br/>
 > 4. **Getting Maximum Row Number**: The script retrieves the maximum row number from the temporary table to determine how many statements need to be executed. <br/>
 > 5. **Executing SQL Statements**: A loop iterates through each row in the temporary table, retrieves the SQL statement, executes it, and increments the row number until all statements are executed. <br/>
@@ -176,10 +178,12 @@ CREATE TABLE #CreateViewStatements (SQLStatement NVARCHAR(MAX), RowNum INT);
 INSERT INTO #CreateViewStatements (SQLStatement, RowNum)
 SELECT 
     'CREATE VIEW ' + QUOTENAME(REPLACE(TABLE_NAME, ' ', '_')) + ' AS SELECT ' +
-    STRING_AGG('[' + COLUMN_NAME + '] AS [' + REPLACE(COLUMN_NAME, ' ', '') + ']', ', ') +
-    ' FROM ' + QUOTENAME(TABLE_NAME),
+    STRING_AGG(QUOTENAME(COLUMN_NAME) + ' AS ' + QUOTENAME(REPLACE(COLUMN_NAME, ' ', '')), ', ') +
+    ' FROM dbo.' + QUOTENAME(TABLE_NAME),
     ROW_NUMBER() OVER (ORDER BY TABLE_NAME)
 FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = 'dbo'
+  AND TABLE_NAME IN ('Employee Data Test Brown', 'Product Data Test Brown')
 GROUP BY TABLE_NAME;
 
 -- Declare variables to hold the SQL statement and row number
